@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Tournament Point Table</title>
+<style>
+:root{--bg:#f6f1e7;--card:#fffdf8;--text:#2b2118;--muted:#6b5d4f;--line:#dccdb4;
+  --light:#f0d9b5;--dark:#5c3d28;--accent:#1f6f54;--on-accent:#fff;--danger:#a32f2f}
+[data-theme="dark"]{--bg:#17130f;--card:#221c16;--text:#f1e8da;--muted:#b7a893;--line:#43372b;
+  --light:#4a3b2b;--dark:#100c09;--accent:#4fbf95;--on-accent:#08150f;--danger:#ff8a80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,Segoe UI,Roboto,sans-serif}
+header{background:var(--dark);color:#f8ecd8;padding:16px}
+.wrap{max-width:1100px;margin:0 auto}
+header .wrap,.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.row{justify-content:flex-start}
+h1{margin:0;font:700 1.5rem Georgia,serif}
+h2{margin:0 0 12px;font:700 1.25rem Georgia,serif}
+header small{opacity:.85;display:block}
+nav{background:var(--light);position:sticky;top:0;z-index:2}
+nav .wrap{display:flex;overflow-x:auto}
+nav button{flex:1;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--text)}
+nav button[aria-selected="true"]{border-bottom-color:var(--accent);font-weight:700}
+main{padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:12px}
+label{display:block;font-size:.875rem;font-weight:600}
+input,select{width:100%;margin-top:4px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit}
+button{padding:8px 14px;border:1px solid var(--accent);border-radius:6px;background:var(--accent);color:var(--on-accent);font:inherit;cursor:pointer}
+button.alt{background:transparent;color:var(--accent)}
+header button.alt{color:#f8ecd8;border-color:#f8ecd8}
+button.del{background:transparent;color:var(--danger);border-color:var(--danger)}
+button.link{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;text-align:left}
+button.small{padding:3px 10px;font-size:.85rem}
+:focus-visible{outline:3px solid #e0a526;outline-offset:2px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+th{background:var(--light);font-size:.85rem}
+td.name,th.name{text-align:left}
+tr.top1 td{background:rgba(224,165,38,.32)}
+tr.top2 td{background:rgba(150,160,175,.3)}
+tr.top3 td{background:rgba(185,115,60,.25)}
+td.self{background:var(--dark)}
+.muted{color:var(--muted);font-size:.9rem}
+.error{color:var(--danger);font-weight:600;min-height:1.5em;margin:8px 0 0}
+dialog{max-width:min(640px,94vw);border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text)}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:92vw;padding:10px 18px;border-radius:8px;background:var(--dark);color:#fff;opacity:0;pointer-events:none;transition:opacity .25s;z-index:5}
+#toast.show{opacity:1}
+[hidden]{display:none!important}
+#printTitle{display:none}
+@media print{
+  :root,[data-theme="dark"]{--bg:#fff;--card:#fff;--text:#000;--muted:#333;--line:#999;--light:#eee;--dark:#888;--accent:#000}
+  header,nav,.noprint,#toast,#setup,#players,#matches{display:none!important}
+  #standings,#results{display:block!important}
+  #printTitle{display:block}
+  .card{border:0;padding:0}.scroll{overflow:visible}
+  th,td{padding:4px;font-size:11px;white-space:normal}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div><h1>♞ <span id="title">Chess Tournament</span></h1><small id="saved" aria-live="polite">Not saved yet</small></div>
+  <div class="row">
+    <button id="save" class="alt">Save</button>
+    <button id="sample" class="alt">Load sample data</button>
+    <button id="new" class="alt">New Tournament</button>
+    <button id="theme" class="alt" aria-pressed="false">Dark mode</button>
+  </div>
+</div></header>
+<nav aria-label="Sections"><div class="wrap" role="tablist">
+  <button role="tab" data-tab="setup">Setup</button>
+  <button role="tab" data-tab="players">Players</button>
+  <button role="tab" data-tab="matches">Matches</button>
+  <button role="tab" data-tab="standings">Standings</button>
+  <button role="tab" data-tab="results">Results</button>
+</div></nav>
+
+<main class="wrap">
+<div id="printTitle"></div>
+
+<section id="setup" role="tabpanel">
+  <form id="setupForm" class="card">
+    <h2>Tournament setup</h2>
+    <div class="grid">
+      <label>Tournament name<input id="tName" maxlength="80"></label>
+      <label>Venue<input id="tVenue" maxlength="80"></label>
+      <label>Start date<input id="tDate" type="date"></label>
+      <label>Number of rounds<input id="tRounds" type="number" min="1" max="99" required></label>
+      <label>Format<select id="tFormat"><option value="manual">Manual Pairing</option><option value="rr">Round Robin</option></select></label>
+      <label>Points for a bye<select id="tBye"><option value="1">1 point</option><option value="0.5">½ point</option></select></label>
+    </div>
+    <button>Save setup</button>
+  </form>
+  <div class="card">
+    <h2>Backup and export</h2>
+    <div class="row">
+      <button id="expJson" class="alt">Export backup (JSON)</button>
+      <button id="impBtn" class="alt">Import backup</button>
+      <input id="impFile" type="file" accept=".json,application/json" hidden>
+      <button id="expTable" class="alt">Point table (CSV)</button>
+      <button id="expGames" class="alt">Match results (CSV)</button>
+      <button id="print" class="alt">Print / Save as PDF</button>
+    </div>
+  </div>
+</section>
+
+<section id="players" role="tabpanel">
+  <form id="playerForm" class="card" novalidate>
+    <h2 id="playerHead">Add player</h2>
+    <div class="grid">
+      <label>Name (required)<input id="pName" maxlength="60" autocomplete="off"></label>
+      <label>Rating (optional)<input id="pRating" type="number" min="0" max="4000"></label>
+      <label>Club or school (optional)<input id="pClub" maxlength="60"></label>
+    </div>
+    <div class="row"><button id="playerBtn">Add player</button><button type="button" id="playerCancel" class="alt" hidden>Cancel</button></div>
+    <p id="playerError" class="error" role="alert"></p>
+  </form>
+  <div class="card"><h2>Players</h2><div id="playerList" class="scroll"></div></div>
+</section>
+
+<section id="matches" role="tabpanel">
+  <div class="card" id="rrBox">
+    <h2>Round Robin pairings</h2>
+    <p class="muted">Creates every pairing once. Then choose each game below and enter its result.</p>
+    <button id="generate">Generate pairings</button>
+  </div>
+  <form id="gameForm" class="card" novalidate>
+    <h2 id="gameHead">Record a game</h2>
+    <div class="grid">
+      <label>Round<input id="gRound" type="number" min="1" value="1"></label>
+      <label>White<select id="gWhite"></select></label>
+      <label>Black<select id="gBlack"></select></label>
+      <label>Result<select id="gResult"></select></label>
+    </div>
+    <div class="row"><button id="gameBtn">Add game</button><button type="button" id="gameCancel" class="alt" hidden>Cancel</button></div>
+    <p id="gameError" class="error" role="alert"></p>
+  </form>
+  <div class="card"><h2>Games in this round</h2><div id="roundGames" class="scroll"></div></div>
+</section>
+
+<section id="standings" role="tabpanel">
+  <div class="card">
+    <h2>Point table</h2>
+    <div id="table" class="scroll"></div>
+    <p class="muted">Ties are broken by direct encounter (only when all tied players have met), Buchholz, Sonneborn-Berger, then wins. Byes add points but are not counted as games played. Select a name to see that player's games.</p>
+  </div>
+  <div class="card" id="crossCard"><h2>Crosstable</h2><div id="cross" class="scroll"></div></div>
+</section>
+
+<section id="results" role="tabpanel">
+  <div class="card">
+    <h2>Match results</h2>
+    <div class="grid noprint">
+      <label>Search by player<input id="search" type="search"></label>
+      <label>Round<select id="filter"></select></label>
+    </div>
+    <div id="allGames"></div>
+  </div>
+</section>
+</main>
+
+<dialog id="dialog"><div id="dialogBody"></div><div id="dialogButtons" class="row"></div></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const KEY = "chessPointTable.v1";
+const RESULTS = {
+  "":     { text: "Not played yet", short: "–" },
+  "1-0":  { text: "White wins (1-0)", short: "1-0", w: 1, b: 0 },
+  "0-1":  { text: "Black wins (0-1)", short: "0-1", w: 0, b: 1 },
+  "draw": { text: "Draw (½-½)", short: "½-½", w: .5, b: .5 },
+  "ff-w": { text: "White forfeits (Black wins)", short: "0F-1", w: 0, b: 1 },
+  "ff-b": { text: "Black forfeits (White wins)", short: "1-0F", w: 1, b: 0 },
+  "bye":  { text: "Bye", short: "Bye" }
+};
+const $ = id => document.getElementById(id);
+let state, editingPlayer = null, editingGame = null, toastTimer;
+
+/* ---------- Helpers ---------- */
+function blank() {
+  return { info: { name: "", venue: "", date: "", rounds: 5, format: "manual", bye: 1 }, players: [], games: [], nextId: 1, savedAt: null };
+}
+/* Builds elements. All text goes in as text nodes, never as HTML. */
+function el(tag, attrs = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === "onclick") node.addEventListener("click", value);
+    else if (value !== null && value !== undefined) node.setAttribute(key, value);
+  }
+  node.append(...kids.flat().filter(k => k !== null && k !== undefined));
+  return node;
+}
+function table(headers, rows, nameColumns = []) {
+  return el("table", {},
+    el("thead", {}, el("tr", {}, headers.map((h, i) => el("th", { scope: "col", class: nameColumns.includes(i) ? "name" : null }, h)))),
+    el("tbody", {}, rows));
+}
+const button = (label, onclick, cls = "") => el("button", { type: "button", class: cls, onclick }, label);
+const player = id => state.players.find(p => p.id === id);
+const nameOf = id => (player(id) || { name: "Unknown" }).name;
+const fmt = n => String(Math.round(n * 100) / 100);
+const gamesOf = id => state.games.filter(g => g.w === id || g.b === id);
+
+function toast(message) {
+  $("toast").textContent = message;
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3000);
+}
+/* Accessible replacement for confirm(). Resolves to the chosen value, or null. */
+function ask(content, choices) {
+  return new Promise(resolve => {
+    const dialog = $("dialog");
+    let answer = null;
+    $("dialogBody").replaceChildren(typeof content === "string" ? el("p", {}, content) : content);
+    $("dialogButtons").replaceChildren(...choices.map(([label, value, cls]) =>
+      button(label, () => { answer = value; dialog.close(); }, cls)));
+    dialog.addEventListener("close", () => resolve(answer), { once: true });
+    dialog.showModal();
+  });
+}
+const confirmBox = (message, label) => ask(message, [["Cancel", null, "alt"], [label, true]]);
+
+/* ---------- Saving and loading ---------- */
+/* Checks saved or imported data and drops anything unusable. */
+function clean(data) {
+  if (!data || typeof data !== "object" || !Array.isArray(data.players) || !Array.isArray(data.games) || !data.info) throw new Error("Not a tournament file");
+  const out = blank(), str = v => typeof v === "string" ? v.slice(0, 80) : "";
+  const i = data.info;
+  out.info = {
+    name: str(i.name), venue: str(i.venue), date: str(i.date),
+    rounds: Math.min(99, Math.max(1, parseInt(i.rounds, 10) || 5)),
+    format: i.format === "rr" ? "rr" : "manual", bye: Number(i.bye) === 0.5 ? 0.5 : 1
+  };
+  const ids = new Set(), names = new Set();
+  for (const p of data.players) {
+    const name = str(p && p.name).trim();
+    if (!name || !Number.isInteger(p.id) || ids.has(p.id) || names.has(name.toLowerCase())) continue;
+    ids.add(p.id); names.add(name.toLowerCase());
+    out.players.push({ id: p.id, name, rating: Number(p.rating) > 0 ? Number(p.rating) : "", club: str(p.club), withdrawn: !!p.withdrawn });
+  }
+  const gameIds = new Set();
+  for (const g of data.games) {
+    if (!g || !Number.isInteger(g.id) || gameIds.has(g.id) || !Object.hasOwn(RESULTS, g.res)) continue;
+    const bye = g.res === "bye" || (g.res === "" && g.b === null);
+    const round = parseInt(g.round, 10);
+    if (!(round >= 1 && round <= 99) || !ids.has(g.w) || (!bye && (!ids.has(g.b) || g.b === g.w))) continue;
+    gameIds.add(g.id);
+    out.games.push({ id: g.id, round, w: g.w, b: bye ? null : g.b, res: g.res });
+    out.info.rounds = Math.max(out.info.rounds, round);
+  }
+  out.nextId = Math.max(0, ...ids, ...gameIds) + 1;
+  out.savedAt = Number(data.savedAt) || null;
+  return out;
+}
+function save() {
+  state.savedAt = Date.now();
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+    $("saved").textContent = "Last saved: " + new Date(state.savedAt).toLocaleString();
+    return true;
+  } catch (e) {
+    $("saved").textContent = "Cannot save in this browser. Export a backup instead.";
+    return false;
+  }
+}
+function load() {
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch (e) { /* storage blocked */ }
+  if (!raw) return blank();
+  try { return clean(JSON.parse(raw)); }
+  catch (e) {
+    try { localStorage.setItem(KEY + ".damaged", raw); } catch (ignore) {}
+    setTimeout(() => toast("Saved data was damaged, so a new tournament was started."), 100);
+    return blank();
+  }
+}
+/* Call after every change: save, redraw, confirm. */
+function commit(message) {
+  const ok = save();
+  render();
+  if (message) toast(ok ? message : message + " (not saved: export a backup)");
+}
+
+/* ---------- Scoring ---------- */
+/* The table is always rebuilt from the game records, so it cannot drift. */
+function standings() {
+  const rows = new Map(state.players.map(p => [p.id, { p, played: 0, win: 0, draw: 0, loss: 0, pts: 0, bh: 0, sb: 0, de: 0 }]));
+  const done = state.games.filter(g => g.res);
+  for (const g of done) {
+    if (g.res === "bye") { rows.get(g.w).pts += state.info.bye; continue; }
+    for (const [id, score] of [[g.w, RESULTS[g.res].w], [g.b, RESULTS[g.res].b]]) {
+      const r = rows.get(id);
+      r.played++; r.pts += score;
+      r[score === 1 ? "win" : score === 0 ? "loss" : "draw"]++;
+    }
+  }
+  const played = done.filter(g => g.res !== "bye");
+  for (const g of played) {
+    const w = rows.get(g.w), b = rows.get(g.b), res = RESULTS[g.res];
+    w.bh += b.pts; b.bh += w.pts;
+    w.sb += res.w * b.pts; b.sb += res.b * w.pts;
+  }
+  const list = [...rows.values()];
+  /* Direct encounter: a mini-table among players level on points. */
+  const groups = new Map();
+  list.forEach(r => groups.set(r.pts, [...(groups.get(r.pts) || []), r]));
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const ids = new Set(group.map(r => r.p.id));
+    const among = played.filter(g => ids.has(g.w) && ids.has(g.b));
+    const pairs = new Set(among.map(g => [g.w, g.b].sort((a, b) => a - b).join("-")));
+    if (pairs.size < group.length * (group.length - 1) / 2) continue;
+    for (const g of among) { rows.get(g.w).de += RESULTS[g.res].w; rows.get(g.b).de += RESULTS[g.res].b; }
+  }
+  const compare = (a, b) => b.pts - a.pts || b.de - a.de || b.bh - a.bh || b.sb - a.sb || b.win - a.win;
+  list.sort((a, b) => compare(a, b) || a.p.name.localeCompare(b.p.name));
+  list.forEach((r, i) => r.rank = i && !compare(list[i - 1], r) ? list[i - 1].rank : i + 1);
+  return list;
+}
+
+/* ---------- Drawing the screen ---------- */
+function render() {
+  const info = state.info;
+  $("title").textContent = info.name || "Chess Tournament";
+  $("printTitle").replaceChildren(el("h1", {}, info.name || "Chess Tournament"),
+    el("p", {}, [info.venue, info.date].filter(Boolean).join(" · ")));
+  $("tName").value = info.name; $("tVenue").value = info.venue; $("tDate").value = info.date;
+  $("tRounds").value = info.rounds; $("tFormat").value = info.format; $("tBye").value = info.bye;
+  $("rrBox").hidden = info.format !== "rr";
+  renderPlayers(); renderGameForm(); renderTable(); renderCross(); renderFilter(); renderResults();
+}
+function renderPlayers() {
+  const rows = state.players.map(p => el("tr", {},
+    el("td", { class: "name" }, p.name + (p.withdrawn ? " (withdrawn)" : "")),
+    el("td", {}, String(p.rating || "–")), el("td", { class: "name" }, p.club || "–"),
+    el("td", {}, button("Edit", () => editPlayer(p.id), "alt small"), " ",
+      p.withdrawn ? button("Reinstate", () => { p.withdrawn = false; commit("Player reinstated"); }, "small")
+                  : button("Remove", () => removePlayer(p.id), "del small"))));
+  $("playerList").replaceChildren(rows.length ? table(["Name", "Rating", "Club / school", "Actions"], rows, [0, 2]) : el("p", { class: "muted" }, "No players yet. Add at least two."));
+}
+function fillSelect(select, options, value) {
+  select.replaceChildren(...options.map(([v, label]) => el("option", { value: v }, label)));
+  if (options.some(o => String(o[0]) === String(value))) select.value = value;
+}
+function renderGameForm() {
+  const current = state.games.find(g => g.id === editingGame);
+  const list = state.players.filter(p => !p.withdrawn || (current && (p.id === current.w || p.id === current.b)))
+    .map(p => [p.id, p.name]).sort((a, b) => a[1].localeCompare(b[1]));
+  const white = $("gWhite").value, black = $("gBlack").value, result = $("gResult").value;
+  fillSelect($("gWhite"), [["", "Choose player"], ...list], white);
+  fillSelect($("gBlack"), [["", "Choose player"], ...list], black);
+  fillSelect($("gResult"), Object.entries(RESULTS).map(([k, r]) => [k, k === "bye" ? "Bye (for White player)" : r.text]), result);
+  $("gRound").max = state.info.rounds;
+  $("gBlack").disabled = $("gResult").value === "bye";
+  $("gameHead").textContent = current ? "Edit game" : "Record a game";
+  $("gameBtn").textContent = current ? "Save changes" : "Add game";
+  $("gameCancel").hidden = !current;
+  const round = Number($("gRound").value);
+  const games = state.games.filter(g => g.round === round);
+  $("roundGames").replaceChildren(games.length ? gameTable(games, true) : el("p", { class: "muted" }, "No games in this round yet."));
+}
+function gameTable(games, actions) {
+  const rows = games.map(g => el("tr", {},
+    el("td", { class: "name" }, nameOf(g.w)),
+    el("td", {}, RESULTS[g.res].short),
+    el("td", { class: "name" }, g.b === null ? "(no opponent)" : nameOf(g.b)),
+    el("td", { class: "name" }, RESULTS[g.res].text),
+    actions ? el("td", {}, button(g.res ? "Edit" : "Enter result", () => editGame(g.id), "alt small"), " ",
+      button("Delete", () => deleteGame(g.id), "del small")) : null));
+  return table(["White", "Score", "Black", "Result", ...(actions ? ["Actions"] : [])], rows, [0, 2, 3]);
+}
+function renderTable() {
+  const rows = standings().map(r => el("tr", { class: r.rank <= 3 && r.pts > 0 ? "top" + r.rank : null },
+    el("td", {}, (r.rank <= 3 && r.pts > 0 ? ["♔ ", "♕ ", "♖ "][r.rank - 1] : "") + r.rank),
+    el("td", { class: "name" }, button(r.p.name, () => history(r.p.id), "link"), r.p.withdrawn ? " (withdrawn)" : ""),
+    [r.p.rating || "–", r.played, r.win, r.draw, r.loss, fmt(r.pts), fmt(r.bh), fmt(r.sb)].map((v, i) => el("td", {}, i === 5 ? el("strong", {}, v) : String(v)))));
+  $("table").replaceChildren(rows.length ? table(["Rank", "Player", "Rating", "Played", "Wins", "Draws", "Losses", "Points", "Buchholz", "Sonneborn-Berger"], rows, [1]) : el("p", { class: "muted" }, "Add players to see the point table."));
+}
+function renderCross() {
+  $("crossCard").hidden = state.info.format !== "rr" || !state.players.length;
+  const list = standings();
+  const rows = list.map((r, i) => el("tr", {},
+    el("td", { class: "name" }, (i + 1) + ". " + r.p.name),
+    list.map(o => {
+      if (o === r) return el("td", { class: "self", "aria-label": "Same player" });
+      const scores = state.games.filter(g => g.res && ((g.w === r.p.id && g.b === o.p.id) || (g.b === r.p.id && g.w === o.p.id)))
+        .map(g => { const s = RESULTS[g.res][g.w === r.p.id ? "w" : "b"]; return s === .5 ? "½" : String(s); });
+      return el("td", {}, scores.join(" ") || "·");
+    }),
+    el("td", {}, el("strong", {}, fmt(r.pts)))));
+  $("cross").replaceChildren(table(["Player", ...list.map((r, i) => String(i + 1)), "Points"], rows, [0]));
+}
+function renderFilter() {
+  const rounds = [...new Set(state.games.map(g => g.round))].sort((a, b) => a - b);
+  fillSelect($("filter"), [["", "All rounds"], ...rounds.map(r => [r, "Round " + r])], $("filter").value);
+}
+function renderResults() {
+  const text = $("search").value.trim().toLowerCase(), round = Number($("filter").value);
+  const games = state.games.filter(g => (!round || g.round === round) &&
+    (!text || nameOf(g.w).toLowerCase().includes(text) || (g.b !== null && nameOf(g.b).toLowerCase().includes(text))));
+  const rounds = [...new Set(games.map(g => g.round))].sort((a, b) => a - b);
+  $("allGames").replaceChildren(...(rounds.length
+    ? rounds.map(n => el("div", {}, el("h3", {}, "Round " + n), el("div", { class: "scroll" }, gameTable(games.filter(g => g.round === n), false))))
+    : [el("p", { class: "muted" }, "No games to show.")]));
+}
+function history(id) {
+  const games = gamesOf(id).sort((a, b) => a.round - b.round);
+  const rows = games.map(g => {
+    const white = g.w === id, res = RESULTS[g.res];
+    const score = g.res === "bye" ? state.info.bye : g.res ? res[white ? "w" : "b"] : null;
+    return el("tr", {}, el("td", {}, String(g.round)), el("td", {}, g.b === null ? "–" : white ? "White" : "Black"),
+      el("td", { class: "name" }, g.b === null ? "Bye" : nameOf(white ? g.b : g.w)),
+      el("td", {}, res.short), el("td", {}, score === null ? "–" : fmt(score)));
+  });
+  ask(el("div", {}, el("h2", {}, nameOf(id)),
+    rows.length ? el("div", { class: "scroll" }, table(["Round", "Colour", "Opponent", "Result", "Points"], rows, [2])) : el("p", {}, "No games yet.")),
+    [["Close", null]]);
+}
+
+/* ---------- Players ---------- */
+function resetPlayerForm() {
+  editingPlayer = null;
+  $("playerForm").reset();
+  $("playerError").textContent = "";
+  $("playerHead").textContent = $("playerBtn").textContent = "Add player";
+  $("playerCancel").hidden = true;
+}
+function editPlayer(id) {
+  const p = player(id);
+  editingPlayer = id;
+  $("pName").value = p.name; $("pRating").value = p.rating; $("pClub").value = p.club;
+  $("playerHead").textContent = "Edit player"; $("playerBtn").textContent = "Save changes";
+  $("playerCancel").hidden = false;
+  $("pName").focus();
+}
+function submitPlayer(event) {
+  event.preventDefault();
+  const name = $("pName").value.trim().replace(/\s+/g, " "), rating = $("pRating").value;
+  const fail = message => { $("playerError").textContent = message; };
+  if (!name) return fail("Please enter the player's name.");
+  if (state.players.some(p => p.id !== editingPlayer && p.name.toLowerCase() === name.toLowerCase())) return fail("A player with this name already exists.");
+  if ($("pRating").validity.badInput || (rating !== "" && !(Number(rating) > 0 && Number(rating) <= 4000))) return fail("Rating must be between 1 and 4000, or left empty.");
+  const data = { name, rating: rating === "" ? "" : Number(rating), club: $("pClub").value.trim() };
+  const editing = editingPlayer !== null;
+  if (editing) Object.assign(player(editingPlayer), data);
+  else state.players.push({ id: state.nextId++, withdrawn: false, ...data });
+  resetPlayerForm();
+  commit(editing ? "Player updated" : name + " added");
+  $("pName").focus();
+}
+async function removePlayer(id) {
+  const has = gamesOf(id).length > 0;
+  const choice = has
+    ? await ask(nameOf(id) + " has games in this tournament. Marking as withdrawn keeps all results. Record a forfeit for any unplayed games. Deleting also erases the games and changes other players' points.",
+        [["Cancel", null, "alt"], ["Delete player and games", "delete", "del"], ["Mark withdrawn", "withdraw"]])
+    : await ask("Remove " + nameOf(id) + "?", [["Cancel", null, "alt"], ["Remove", "delete"]]);
+  if (!choice) return;
+  resetPlayerForm(); resetGameForm();
+  if (choice === "withdraw") player(id).withdrawn = true;
+  else {
+    state.games = state.games.filter(g => g.w !== id && g.b !== id);
+    state.players = state.players.filter(p => p.id !== id);
+  }
+  commit(choice === "withdraw" ? "Player marked as withdrawn" : "Player removed");
+}
+
+/* ---------- Games ---------- */
+function resetGameForm() {
+  editingGame = null;
+  $("gWhite").value = $("gBlack").value = $("gResult").value = "";
+  $("gameError").textContent = "";
+}
+function editGame(id) {
+  const g = state.games.find(x => x.id === id);
+  editingGame = id;
+  $("gRound").value = g.round;
+  renderGameForm();
+  $("gWhite").value = g.w; $("gBlack").value = g.b === null ? "" : g.b; $("gResult").value = g.b === null ? "bye" : g.res;
+  $("gBlack").disabled = g.b === null;
+  $("gameError").textContent = "";
+  $("gResult").focus();
+  $("gameForm").scrollIntoView({ behavior: "smooth" });
+}
+async function submitGame(event) {
+  event.preventDefault();
+  const round = Number($("gRound").value), w = Number($("gWhite").value), res = $("gResult").value;
+  const b = res === "bye" ? null : Number($("gBlack").value);
+  const fail = message => { $("gameError").textContent = message; };
+  if (!Number.isInteger(round) || round < 1 || round > state.info.rounds) return fail("Round must be from 1 to " + state.info.rounds + ". You can change the number of rounds in Setup.");
+  if (!w || (res !== "bye" && !b)) return fail(res === "bye" ? "Choose the player receiving the bye as White." : "Choose both players.");
+  if (w === b) return fail("A player cannot play against themselves.");
+  const others = state.games.filter(g => g.id !== editingGame);
+  const busy = [w, b].filter(x => x !== null).find(x => others.some(g => g.round === round && (g.w === x || g.b === x)));
+  if (busy) return fail(nameOf(busy) + " already has a game in round " + round + ". Use Edit on that game instead.");
+  const old = state.games.find(g => g.id === editingGame);
+  const samePair = g => (g.w === w && g.b === b) || (g.w === b && g.b === w);
+  if (b !== null && !(old && samePair(old)) && others.some(samePair)) {
+    if (!await confirmBox(nameOf(w) + " and " + nameOf(b) + " have already been paired. Add this game anyway?", "Add anyway")) return;
+  }
+  if (old) Object.assign(old, { round, w, b, res });
+  else state.games.push({ id: state.nextId++, round, w, b, res });
+  const message = old ? "Game updated" : "Game added";
+  resetGameForm();
+  commit(message);
+}
+async function deleteGame(id) {
+  if (!await confirmBox("Delete this game?", "Delete")) return;
+  state.games = state.games.filter(g => g.id !== id);
+  if (editingGame === id) resetGameForm();
+  commit("Game deleted");
+}
+/* Circle method: one player stays fixed while the others rotate. */
+function roundRobin(ids) {
+  const circle = ids.length % 2 ? [...ids, null] : [...ids];
+  const n = circle.length, games = [];
+  for (let r = 0; r < n - 1; r++) {
+    for (let i = 0; i < n / 2; i++) {
+      let w = circle[i], b = circle[n - 1 - i];
+      if (w === null || b === null) { games.push({ round: r + 1, w: w === null ? b : w, b: null, res: "" }); continue; }
+      if (i === 0 ? r % 2 : i % 2) [w, b] = [b, w];
+      games.push({ round: r + 1, w, b, res: "" });
+    }
+    circle.splice(1, 0, circle.pop());
+  }
+  return games;
+}
+async function generate() {
+  const ids = state.players.filter(p => !p.withdrawn).map(p => p.id);
+  if (ids.length < 2) return toast("Add at least two players first.");
+  if (ids.length > 100) return toast("Round Robin supports up to 100 players.");
+  if (state.games.length && !await confirmBox("This replaces all " + state.games.length + " games, including recorded results.", "Replace games")) return;
+  const games = roundRobin(ids);
+  state.games = games.map(g => ({ id: state.nextId++, ...g }));
+  state.info.rounds = Math.max(...games.map(g => g.round));
+  resetGameForm();
+  $("gRound").value = 1;
+  commit("Pairings generated for " + state.info.rounds + " rounds");
+}
+
+/* ---------- Export, import, sample ---------- */
+function download(filename, content, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = el("a", { href: url, download: filename });
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast(filename + " exported");
+}
+function csv(rows) {
+  /* The leading apostrophe stops spreadsheets running text as a formula. */
+  const cell = v => { let s = String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  return "\ufeff" + rows.map(r => r.map(cell).join(",")).join("\r\n");
+}
+const exportTable = () => download("point table.csv", csv([["Rank", "Player", "Rating", "Played", "Wins", "Draws", "Losses", "Points", "Buchholz", "Sonneborn-Berger"],
+  ...standings().map(r => [r.rank, r.p.name, r.p.rating, r.played, r.win, r.draw, r.loss, r.pts, r.bh, r.sb])]), "text/csv");
+const exportGames = () => download("match results.csv", csv([["Round", "White", "Black", "Result"],
+  ...[...state.games].sort((a, b) => a.round - b.round).map(g => [g.round, nameOf(g.w), g.b === null ? "" : nameOf(g.b), RESULTS[g.res].text])]), "text/csv");
+
+async function importFile() {
+  const file = $("impFile").files[0];
+  $("impFile").value = "";
+  if (!file) return;
+  try {
+    const data = clean(JSON.parse(await file.text()));
+    if ((state.players.length || state.info.name) && !await confirmBox("Importing replaces the current tournament.", "Import")) return;
+    state = data;
+    resetAll();
+    commit("Backup imported");
+  } catch (e) { toast("That file is not a valid tournament backup."); }
+}
+function resetAll() {
+  resetPlayerForm(); resetGameForm();
+  $("gRound").value = 1; $("search").value = ""; $("filter").value = "";
+}
+async function loadSample() {
+  if ((state.players.length || state.info.name) && !await confirmBox("Sample data replaces the current tournament. Export a backup first if you need it.", "Load sample")) return;
+  state = blank();
+  Object.assign(state.info, { name: "Winter Chess Open (Sample)", venue: "Community Hall", date: "2026-12-12", format: "rr" });
+  [["Anjali Nair", 1620, "City Club"], ["Rahul Menon", 1580, "Knights Academy"], ["Fathima Ali", 1540, "City Club"],
+   ["Joseph Mathew", 1490, "St. Mary's School"], ["Arjun Das", 1455, ""], ["Meera Pillai", 1400, "Knights Academy"]]
+    .forEach(([name, rating, club]) => state.players.push({ id: state.nextId++, name, rating, club, withdrawn: false }));
+  const results = ["1-0", "draw", "1-0", "0-1", "1-0", "draw", "1-0", "1-0", "0-1"];
+  state.games = roundRobin(state.players.map(p => p.id)).map((g, i) => ({ id: state.nextId++, ...g, res: results[i] || "" }));
+  resetAll();
+  $("gRound").value = 4;
+  commit("Sample data loaded");
+  showTab("standings");
+}
+
+/* ---------- Tabs, theme, start-up ---------- */
+function showTab(name) {
+  document.querySelectorAll("[data-tab]").forEach(t => {
+    t.setAttribute("aria-selected", t.dataset.tab === name);
+    $(t.dataset.tab).hidden = t.dataset.tab !== name;
+  });
+}
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("theme").textContent = theme === "dark" ? "Light mode" : "Dark mode";
+  $("theme").setAttribute("aria-pressed", theme === "dark");
+}
+function init() {
+  state = load();
+  let theme = null;
+  try { theme = localStorage.getItem(KEY + ".theme"); } catch (e) {}
+  setTheme(theme || (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+
+  document.querySelectorAll("[data-tab]").forEach(t => t.addEventListener("click", () => showTab(t.dataset.tab)));
+  $("theme").onclick = () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    try { localStorage.setItem(KEY + ".theme", next); } catch (e) {}
+    toast(next === "dark" ? "Dark mode on" : "Light mode on");
+  };
+  $("setupForm").onsubmit = event => {
+    event.preventDefault();
+    const rounds = Number($("tRounds").value), used = Math.max(1, ...state.games.map(g => g.round));
+    if (!Number.isInteger(rounds) || rounds < used || rounds > 99) return toast("Rounds must be from " + used + " to 99.");
+    Object.assign(state.info, { name: $("tName").value.trim(), venue: $("tVenue").value.trim(), date: $("tDate").value,
+      rounds, format: $("tFormat").value, bye: Number($("tBye").value) });
+    commit("Setup saved");
+  };
+  $("playerForm").onsubmit = submitPlayer;
+  $("playerCancel").onclick = resetPlayerForm;
+  $("gameForm").onsubmit = submitGame;
+  $("gameCancel").onclick = () => { resetGameForm(); renderGameForm(); };
+  $("gRound").oninput = renderGameForm;
+  $("gResult").onchange = () => { $("gBlack").disabled = $("gResult").value === "bye"; };
+  $("generate").onclick = generate;
+  $("search").oninput = renderResults;
+  $("filter").onchange = renderResults;
+  $("save").onclick = () => toast(save() ? "Tournament saved" : "Could not save. Export a backup instead.");
+  $("new").onclick = async () => {
+    if (!await confirmBox("Start a new tournament? All current data will be cleared.", "Clear and start new")) return;
+    state = blank(); resetAll(); commit("New tournament started"); showTab("setup");
+  };
+  $("sample").onclick = loadSample;
+  $("expJson").onclick = () => download("chess tournament backup.json", JSON.stringify(state, null, 2), "application/json");
+  $("impBtn").onclick = () => $("impFile").click();
+  $("impFile").onchange = importFile;
+  $("expTable").onclick = exportTable;
+  $("expGames").onclick = exportGames;
+  $("print").onclick = () => window.print();
+  /* Print the full results, not just the filtered ones. */
+  window.addEventListener("beforeprint", () => { $("search").value = ""; $("filter").value = ""; renderResults(); });
+
+  render();
+  if (state.savedAt) $("saved").textContent = "Last saved: " + new Date(state.savedAt).toLocaleString();
+  showTab("setup");
+}
+init();
+</script>
+</body>
+</html>
